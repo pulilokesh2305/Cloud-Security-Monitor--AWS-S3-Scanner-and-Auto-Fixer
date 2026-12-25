@@ -2,10 +2,6 @@
 
 A Python-based security tool that scans AWS S3 buckets for risky public-access configurations, automatically remediates identified issues, and generates structured JSON security reports.
 
-
-\
-
-
 ## 📑 Table of Contents
 
 - [Why This Project](#why-this-project)
