@@ -1,191 +1,268 @@
-# Cloud Security Monitor: AWS S3 Scanner and Auto-Fixer
+# ☁️ Cloud Security Monitor: AWS S3 Scanner and Auto-Fixer
 
-A Python tool that scans AWS S3 buckets for risky public-access settings, fixes them automatically and reports what it found.
+A Python-based security tool that scans AWS S3 buckets for risky public-access configurations, automatically remediates identified issues, and generates structured JSON security reports.
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
-![Tests](https://img.shields.io/badge/tests-pytest-green)
-![CI](https://img.shields.io/badge/CI-GitHub%20Actions-lightgrey)
 
-## Table of contents
-- [Why this project](#why-this-project)
-- [What it checks](#what-it-checks)
-- [What it does when it finds a problem](#what-it-does-when-it-finds-a-problem)
+\
+
+
+## 📑 Table of Contents
+
+- [Why This Project](#why-this-project)
+- [What It Checks](#what-it-checks)
+- [Automated Remediation](#automated-remediation)
 - [Architecture](#architecture)
-- [How it works](#how-it-works)
-- [Project structure](#project-structure)
-- [Tech stack](#tech-stack)
+- [How It Works](#how-it-works)
+- [Project Structure](#project-structure)
+- [Tech Stack](#tech-stack)
 - [Setup](#setup)
-- [Run the tests](#run-the-tests)
-- [Live demo on a local fake AWS](#live-demo-on-a-local-fake-aws)
-- [Screenshots](#screenshots)
-- [Sample output](#sample-output)
-- [Tested on](#tested-on)
+- [Run the Tests](#run-the-tests)
+- [Live Demo Using Local Fake AWS](#live-demo-using-local-fake-aws)
+- [Sample Output](#sample-output)
+- [Testing Environment](#testing-environment)
 - [Limitations](#limitations)
-- [Next steps](#next-steps)
-- [What I learned](#what-i-learned)
+- [Future Improvements](#future-improvements)
+- [What I Learned](#what-i-learned)
 
-## Why this project
-A public S3 bucket can expose private files to anyone on the internet, and many real data leaks started this way, usually from one misconfigured setting. This tool checks every bucket for the common mistakes and fixes them, so a misconfiguration does not stay open.
+---
 
-## What it checks
+## 🔍 Why This Project
 
-| Check | Risk |
-|---|---|
-| Block Public Access missing | The bucket has no protection against public access |
-| Block Public Access partly off | One or more of the four safety switches is disabled |
-| Public ACL grant | The ACL gives access to AllUsers (everyone on the internet) |
+Misconfigured AWS S3 buckets can expose sensitive files and data to unauthorized users.
 
-## What it does when it finds a problem
-1. Turns on all four Block Public Access settings
-2. Sets the bucket ACL to private
-3. Records the bucket, the risks found and the action taken in a JSON report
+This project addresses common S3 security misconfigurations by developing an automated security monitoring tool that identifies public-access risks, applies remediation actions, and generates reports describing the issues found and the actions taken.
 
-## Architecture
+The tool uses Python and boto3 to interact with S3 and Moto to safely simulate AWS environments during testing.
 
-### Overall flow
+## 🔐 What It Checks
+
+| Security Check                            | Risk Identified                                                  |
+| ----------------------------------------- | ---------------------------------------------------------------- |
+| Missing Block Public Access configuration | Bucket lacks the complete public-access protection configuration |
+| Partially disabled Block Public Access    | One or more of the four protection settings are disabled         |
+| Public ACL grants                         | Bucket ACL grants access to AllUsers (public access)             |
+
+## 🛠️ Automated Remediation
+
+When a security issue is detected, the tool:
+
+1. Enables all four S3 Block Public Access settings.
+2. Sets the bucket ACL to private.
+3. Records the affected bucket, identified risks, and remediation actions in a structured JSON report.
+
+## 🏗️ Architecture
+
+### 1. Overall System Architecture
 
 ```mermaid
-flowchart LR
-    A[monitor.py] -->|boto3 API calls| B[(S3 service)]
-    B -->|bucket list, settings, ACLs| A
-    A --> C{Risky?}
-    C -->|No| D[Skip bucket]
-    C -->|Yes| E[Fix bucket]
-    E -->|Block Public Access on + ACL private| B
-    E --> F[JSON report]
+flowchart TD
+    A["monitor.py"] -->|"boto3 API calls"| B[("AWS S3")]
+    B -->|"Bucket list, settings and ACLs"| A
+    A --> C{"Security Risk Found?"}
+    C -->|"No"| D["Skip Remediation"]
+    C -->|"Yes"| E["Automated Fix"]
+    E -->|"Enable Block Public Access"| B
+    E -->|"Set ACL to Private"| B
+    E --> F["Generate JSON Report"]
+    D --> F
 ```
 
-### Where the AWS calls go
+### 2. Execution Environment
 
 ```mermaid
 flowchart TB
-    subgraph Local["Your laptop"]
-        M[monitor.py + boto3]
-        T[pytest tests]
-        MS[Moto server<br/>fake AWS on port 5000]
+    subgraph Local["Local Development Environment"]
+        M["monitor.py + boto3"]
+        T["pytest Test Suite"]
+        MS["Moto Server - Fake AWS"]
     end
-    subgraph Future["Planned: real AWS"]
-        R[(Real S3)]
+
+    subgraph AWS["Planned Real AWS Deployment"]
+        R[("Amazon S3")]
     end
-    M -->|AWS_ENDPOINT_URL set| MS
-    T -->|mock_aws in memory| MS
-    M -.->|endpoint removed + real credentials| R
+
+    M -->|"AWS_ENDPOINT_URL configured"| MS
+    T -->|"Moto mock_aws"| MS
+    M -.->|"Future integration with real credentials"| R
 ```
 
-### Scan sequence
+### 3. S3 Security Scanning Sequence
 
 ```mermaid
 sequenceDiagram
     participant U as User
     participant M as monitor.py
     participant S as S3 (Moto)
-    U->>M: python monitor.py
+
+    U->>M: Run python monitor.py
     M->>S: list_buckets()
-    S-->>M: bucket names
-    loop each bucket
+    S-->>M: Return bucket names
+
+    loop For each bucket
         M->>S: get_public_access_block()
         M->>S: get_bucket_acl()
-        S-->>M: settings and grants
-        alt risky
+        S-->>M: Return settings and ACLs
+
+        alt Security risk detected
             M->>S: put_public_access_block(all True)
             M->>S: put_bucket_acl(private)
+        else No security risk
+            M->>M: Skip remediation
         end
     end
-    M-->>U: JSON report
+
+    M-->>U: Generate JSON security report
 ```
 
-## How it works
-1. `list_buckets()` gets every bucket in the account
-2. `is_risky()` checks each bucket's Block Public Access config and ACL
-3. `fix()` secures any risky bucket
-4. `scan()` collects the results and prints the report
+## ⚙️ How It Works
 
-## Project structure
+The application follows a simple scanning and remediation workflow:
 
-```
+1. **Bucket Discovery:** `list_buckets()` retrieves the buckets available in the account.
+2. **Security Assessment:** `is_risky()` checks the Block Public Access configuration and bucket ACL permissions.
+3. **Automated Remediation:** `fix()` applies security configurations to buckets identified as risky.
+4. **Reporting:** `scan()` collects the results and generates a structured JSON report.
+
+## 📂 Project Structure
+
+```text
 cloud-security-monitor/
+│
 ├── .github/
 │   └── workflows/
-│       └── test.yml          # runs pytest on every push
-├── screenshots/              # demo screenshots used in this README
-├── monitor.py                # scanner, fixer and report
-├── test_monitor.py           # pytest tests
-├── demo_setup.py             # creates a public demo bucket
-├── requirements.txt          # boto3, moto[s3], pytest
+│       └── test.yml          # GitHub Actions CI workflow
+│
+├── monitor.py                # Security scanner and remediation logic
+├── test_monitor.py            # Automated pytest tests
+├── demo_setup.py              # Creates a public demo bucket
+├── requirements.txt           # Project dependencies
 ├── .gitignore
 └── README.md
 ```
 
-## Tech stack
-Python, boto3, Moto (AWS emulator), pytest, GitHub Actions, Git
+## 🧰 Tech Stack
 
-## Setup
+| Category             | Technologies   |
+| -------------------- | -------------- |
+| Programming Language | Python 3.10+   |
+| AWS SDK              | boto3          |
+| Cloud Service        | Amazon S3      |
+| AWS Simulation       | Moto           |
+| Testing              | pytest         |
+| CI/CD                | GitHub Actions |
+| Version Control      | Git, GitHub    |
 
-Requirements: Python 3.10 or newer, and Git.
+## 🚀 Setup
 
-```
+### Prerequisites
+
+- Python 3.10 or newer
+- Git
+
+### 1. Clone the Repository
+
+```bash
 git clone https://github.com/pulilokesh2305/cloud-security-monitor.git
 cd cloud-security-monitor
+```
+
+### 2. Create a Virtual Environment
+
+```bash
 python -m venv venv
 ```
 
-Activate the virtual environment:
+Activate it:
 
-- Windows: `venv\Scripts\activate`
-- Mac/Linux: `source venv/bin/activate`
+**Windows:**
 
-Then install the packages:
-
+```bash
+venv\Scripts\activate
 ```
+
+**Mac/Linux:**
+
+```bash
+source venv/bin/activate
+```
+
+### 3. Install Dependencies
+
+```bash
 pip install -r requirements.txt
 ```
 
-## Run the tests
+## 🧪 Run the Tests
 
-```
+Execute the automated test suite using:
+
+```bash
 pytest
 ```
 
-The test creates a deliberately public bucket, runs the scan, and checks that the bucket is flagged and clean afterwards.
+The tests create deliberately misconfigured S3 buckets, run the security scanning and remediation logic, and verify that the identified public-access risks are corrected.
 
-## Live demo on a local fake AWS
+Moto is used to simulate AWS services without requiring a real AWS account.
 
-**Terminal 1** starts the fake AWS server and stays running:
+## 🖥️ Live Demo Using Local Fake AWS
 
-```
+The project can also be demonstrated using a local Moto server.
+
+### Terminal 1: Start the Moto Server
+
+Install the Moto server package:
+
+```bash
 pip install "moto[server]"
+```
+
+Start the local server:
+
+```bash
 moto_server -p 5000
 ```
 
-**Terminal 2** (Windows PowerShell):
+Keep this terminal running.
 
-```
+### Terminal 2: Configure the Environment
+
+**Windows PowerShell:**
+
+```powershell
 $env:AWS_ENDPOINT_URL="http://localhost:5000"
 $env:AWS_ACCESS_KEY_ID="test"
 $env:AWS_SECRET_ACCESS_KEY="test"
+```
+
+**Mac/Linux:**
+
+```bash
+export AWS_ENDPOINT_URL=http://localhost:5000
+export AWS_ACCESS_KEY_ID=test
+export AWS_SECRET_ACCESS_KEY=test
+```
+
+### Create and Scan a Demo Bucket
+
+Create an intentionally misconfigured bucket:
+
+```bash
 python demo_setup.py
+```
+
+Run the security scanner:
+
+```bash
 python monitor.py
 ```
 
-On Mac/Linux, set the variables with `export AWS_ENDPOINT_URL=http://localhost:5000`, `export AWS_ACCESS_KEY_ID=test` and `export AWS_SECRET_ACCESS_KEY=test`.
+The scanner identifies the public-access risks, applies the configured remediation actions, and generates a JSON report.
 
-The credentials are fake. Moto does not check them, so any value works.
+**Note:** The credentials used here are dummy credentials. Moto provides a simulated AWS environment and does not authenticate against a real AWS account.
 
-## Screenshots
+## 📊 Sample Output
 
-**1. Before: a deliberately public bucket**
-
-![before](screenshots/1-before.png)
-
-**2. After the scan: bucket found and fixed**
-
-![fixed](screenshots/2-fixed.png)
-
-**3. Second run: nothing left to fix**
-
-![clean](screenshots/3-clean.png)
-
-## Sample output
+Example JSON report:
 
 ```json
 [
@@ -200,24 +277,52 @@ The credentials are fake. Moto does not check them, so any value works.
 ]
 ```
 
-A second run prints `[]`, which means every bucket is clean.
+After remediation, running the scanner again should return:
 
-## Tested on
-The Moto AWS emulator, not on a real AWS account.
+```json
+[]
+```
 
-## Limitations
-- Moto does not enforce IAM permissions, so IAM behaviour is not tested here
-- The scan runs when you start it, not automatically
-- It currently checks Block Public Access and public ACLs only
+This indicates that no additional issues were identified by the implemented checks.
 
-## Next steps
-- [ ] Add checks for missing bucket encryption and versioning
-- [ ] Deploy on real AWS: CloudTrail and EventBridge to trigger the scan automatically, Lambda to run it, and a least-privilege IAM role
-- [ ] Send alerts by email with SNS
-- [ ] Add a severity level for each finding
+## 🧪 Testing Environment
 
-## What I learned
-- How S3 access control works: ACLs and Block Public Access
-- How to test cloud code safely without a real account, using Moto
-- How to automate a security fix and report it
-- How to run tests automatically with GitHub Actions
+The project has been tested using the **Moto AWS emulator**, rather than a live AWS account.
+
+The testing environment validates:
+
+- Detection of missing Block Public Access configurations.
+- Identification of public ACL grants.
+- Automated remediation workflows.
+- JSON report generation.
+
+## ⚠️ Limitations
+
+- Moto does not fully enforce AWS IAM permissions, so real IAM permission behaviour is not validated.
+- The scanner executes when manually started and does not currently run continuously.
+- Security checks currently focus on Block Public Access configurations and public ACL grants.
+- The implementation has been tested against the Moto emulator, not a production AWS environment.
+
+## 🔮 Future Improvements
+
+- [ ] Add checks for missing S3 bucket encryption.
+- [ ] Add checks for S3 bucket versioning.
+- [ ] Integrate AWS CloudTrail and EventBridge for event-driven monitoring.
+- [ ] Deploy the scanning logic using AWS Lambda and a least-privilege IAM role.
+- [ ] Add SNS-based email notifications for detected security risks.
+- [ ] Introduce severity levels for security findings.
+
+## 📚 What I Learned
+
+- Understanding AWS S3 access control, ACLs, and Block Public Access configurations.
+- Using boto3 to interact with AWS services programmatically.
+- Building automated cloud security scanning and remediation workflows.
+- Testing AWS-related Python applications safely using Moto.
+- Writing automated tests with pytest.
+- Integrating GitHub Actions for continuous integration.
+
+---
+
+**Developed by Puli Lokesh**
+
+*AWS Cloud Security | Python | boto3 | Automated Security Remediation*
