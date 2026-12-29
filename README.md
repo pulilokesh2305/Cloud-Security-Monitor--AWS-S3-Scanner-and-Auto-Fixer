@@ -16,6 +16,7 @@ A Python-based security tool that scans AWS S3 buckets for risky public-access c
 - [Live Demo Using Local Fake AWS](#live-demo-using-local-fake-aws)
 - [Sample Output](#sample-output)
 - [Testing Environment](#testing-environment)
+- [Threat Model](#threat-model)
 - [Limitations](#limitations)
 - [Future Improvements](#future-improvements)
 - [What I Learned](#what-i-learned)
@@ -131,6 +132,8 @@ cloud-security-monitor/
 ├── monitor.py                # Security scanner and remediation logic
 ├── test_monitor.py            # Automated pytest tests
 ├── demo_setup.py              # Creates a public demo bucket
+├── demo_setup2.py             # Creates Block Public Access demo buckets
+├── THREAT_MODEL.md            # STRIDE threat model
 ├── requirements.txt           # Project dependencies
 ├── .gitignore
 └── README.md
@@ -158,8 +161,8 @@ cloud-security-monitor/
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/pulilokesh2305/cloud-security-monitor.git
-cd cloud-security-monitor
+git clone https://github.com/pulilokesh2305/Cloud-Security-Monitor--AWS-S3-Scanner-and-Auto-Fixer.git
+cd Cloud-Security-Monitor--AWS-S3-Scanner-and-Auto-Fixer
 ```
 
 ### 2. Create a Virtual Environment
@@ -196,7 +199,7 @@ Execute the automated test suite using:
 pytest
 ```
 
-The tests create deliberately misconfigured S3 buckets, run the security scanning and remediation logic, and verify that the identified public-access risks are corrected.
+The test creates a bucket with a public ACL, runs the scanner, and verifies that the risk is fixed.
 
 Moto is used to simulate AWS services without requiring a real AWS account.
 
@@ -285,12 +288,11 @@ This indicates that no additional issues were identified by the implemented chec
 
 The project has been tested using the **Moto AWS emulator**, rather than a live AWS account.
 
-The testing environment validates:
+The automated test covers detection and remediation of a public-ACL bucket. `demo_setup2.py` creates buckets with missing and partial Block Public Access settings for manual checks.
 
-- Detection of missing Block Public Access configurations.
-- Identification of public ACL grants.
-- Automated remediation workflows.
-- JSON report generation.
+## Threat Model
+
+See the [STRIDE threat model](THREAT_MODEL.md) for the scanner's security risks and planned mitigations.
 
 ## ⚠️ Limitations
 
